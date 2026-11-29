@@ -7,6 +7,7 @@ NAV_TITLE = "Search"
 
 SEARCH_TYPES = (("all", "All"), ("players", "Players"), ("teams", "Teams"))
 PAGE_SIZE = 25
+MIN_INJURIES = 10
 TEAM_NAMES = {
     "ARI": "Arizona Cardinals",
     "ATL": "Atlanta Falcons",
@@ -47,6 +48,48 @@ EXTRA_TEAM_NAMES = {
     "SD": "San Diego Chargers",
     "STL": "St. Louis Rams",
 }
+
+
+def team_period():
+    return {"surfaces": {
+        surface: {"games": 0, "injuries": 0, "rate": None}
+        for surface in ("Synthetic", "Natural", "Unknown")
+    }}
+
+
+def attach_team_summaries(teams):
+    if not teams:
+        return
+    by_team = {team["team"]: team for team in teams}
+    for team in teams:
+        team["summary"], team["seasons"] = team_period(), {}
+    placeholders = ", ".join(["%s"] * len(teams))
+    rows = query(
+        "SELECT team, season, surface, games, injuries FROM league_injury_rates"
+        f" WHERE team IN ({placeholders}) ORDER BY team, season DESC, surface",
+        tuple(by_team),
+    )
+    for row in rows:
+        team = by_team[row["team"]]
+        season = team["seasons"].setdefault(row["season"], team_period())
+        surface = row["surface"] if row["surface"] in ("Synthetic", "Natural") else "Unknown"
+        for period in (team["summary"], season):
+            totals = period["surfaces"][surface]
+            totals["games"] += row["games"]
+            totals["injuries"] += row["injuries"]
+    for team in teams:
+        for period in [team["summary"], *team["seasons"].values()]:
+            for totals in period["surfaces"].values():
+                totals["rate"] = totals["injuries"] / totals["games"] if totals["games"] > 0 else None
+            period["insufficient"] = any(
+                period["surfaces"][surface]["injuries"] < MIN_INJURIES
+                or period["surfaces"][surface]["games"] <= 0
+                for surface in ("Synthetic", "Natural")
+            )
+        team["seasons"] = [
+            {"season": season, **period}
+            for season, period in sorted(team["seasons"].items(), reverse=True)
+        ]
 
 
 def load_teams(q):
@@ -135,6 +178,7 @@ def index():
     if q and search_type != "players" and not error:
         try:
             teams = load_teams(q)
+            attach_team_summaries(teams)
         except DatabaseError:
             error = "Team search is unavailable. Please try again later."
             status = 503
@@ -144,5 +188,5 @@ def index():
         search_types=SEARCH_TYPES, players=players, player_total=player_total,
         total_pages=total_pages, page_size=PAGE_SIZE, error=error,
         viewer_available="play_viewer.index" in current_app.view_functions,
-        teams=teams,
+        teams=teams, min_injuries=MIN_INJURIES,
     ), status
