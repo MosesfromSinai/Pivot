@@ -138,8 +138,25 @@
     {% elif not error and search_type != 'teams' %}
     <p class="note" role="status">Player IDs contain digits 0&ndash;9. Try a numeric player ID.</p>
     {% endif %}
-    {% if search_type != 'players' %}
-    <p class="note note-warn" role="status">Team search results are not available yet.</p>
+    {% if not error and teams is not none %}
+    <section aria-labelledby="team-results-heading">
+      <h2 id="team-results-heading">Teams</h2>
+      <p class="caption" role="status">{{ teams|length }} matching {{ 'team' if teams|length == 1 else 'teams' }}</p>
+      {% if teams %}
+      <table class="table">
+        <caption class="stat-label">Matching teams</caption>
+        <thead><tr><th scope="col">Abbreviation</th><th scope="col">Team</th></tr></thead>
+        <tbody>
+          {% for team in teams %}
+          <tr><td class="mono">{{ team.team }}</td><td>{{ team.name }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="foot">Team rates and season summaries are not available yet.</p>
+      {% else %}
+      <p class="empty">No matching teams. Try an abbreviation, city, or team name.</p>
+      {% endif %}
+    </section>
     {% endif %}
   {% endif %}
 </section>

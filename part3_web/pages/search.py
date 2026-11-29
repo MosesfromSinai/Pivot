@@ -7,6 +7,64 @@ NAV_TITLE = "Search"
 
 SEARCH_TYPES = (("all", "All"), ("players", "Players"), ("teams", "Teams"))
 PAGE_SIZE = 25
+TEAM_NAMES = {
+    "ARI": "Arizona Cardinals",
+    "ATL": "Atlanta Falcons",
+    "BAL": "Baltimore Ravens",
+    "BUF": "Buffalo Bills",
+    "CAR": "Carolina Panthers",
+    "CHI": "Chicago Bears",
+    "CIN": "Cincinnati Bengals",
+    "CLE": "Cleveland Browns",
+    "DAL": "Dallas Cowboys",
+    "DEN": "Denver Broncos",
+    "DET": "Detroit Lions",
+    "GB": "Green Bay Packers",
+    "HOU": "Houston Texans",
+    "IND": "Indianapolis Colts",
+    "JAX": "Jacksonville Jaguars",
+    "KC": "Kansas City Chiefs",
+    "LA": "Los Angeles Rams",
+    "LAC": "Los Angeles Chargers",
+    "LV": "Las Vegas Raiders",
+    "MIA": "Miami Dolphins",
+    "MIN": "Minnesota Vikings",
+    "NE": "New England Patriots",
+    "NO": "New Orleans Saints",
+    "NYG": "New York Giants",
+    "NYJ": "New York Jets",
+    "PHI": "Philadelphia Eagles",
+    "PIT": "Pittsburgh Steelers",
+    "SEA": "Seattle Seahawks",
+    "SF": "San Francisco 49ers",
+    "TB": "Tampa Bay Buccaneers",
+    "TEN": "Tennessee Titans",
+    "WAS": "Washington Commanders",
+}
+EXTRA_TEAM_NAMES = {
+    "LAR": "Los Angeles Rams",
+    "OAK": "Oakland Raiders",
+    "SD": "San Diego Chargers",
+    "STL": "St. Louis Rams",
+}
+
+
+def load_teams(q):
+    term = " ".join(q.split()).casefold()
+    names = TEAM_NAMES | EXTRA_TEAM_NAMES
+    codes = [code for code, name in names.items() if term in name.casefold()]
+    # nflverse uses LA; accept the common LAR abbreviation without relabeling rows.
+    if term == "lar":
+        codes.append("LA")
+    pattern = "%" + term.upper().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+    sql = "SELECT DISTINCT team FROM league_injury_rates WHERE UPPER(team) LIKE %s ESCAPE '!'"
+    params = [pattern]
+    if codes:
+        placeholders = ", ".join(["%s"] * len(codes))
+        sql += f" OR UPPER(team) IN ({placeholders})"
+        params.extend(codes)
+    rows = query(sql + " ORDER BY team", tuple(params))
+    return [{"team": row["team"], "name": names.get(row["team"].upper(), row["team"])} for row in rows]
 
 
 def attach_injury_plays(players):
@@ -64,6 +122,7 @@ def index():
     page = max(1, request.args.get("page", 1, type=int))
 
     players, player_total, total_pages = None, 0, 0
+    teams = None
     error, status = None, 200
     if q and search_type != "teams" and q.isascii() and q.isdecimal():
         try:
@@ -73,9 +132,17 @@ def index():
             error = "Player search is unavailable. Please try again later."
             status = 503
 
+    if q and search_type != "players" and not error:
+        try:
+            teams = load_teams(q)
+        except DatabaseError:
+            error = "Team search is unavailable. Please try again later."
+            status = 503
+
     return render_template(
         "search.html", q=q, search_type=search_type, page=page,
         search_types=SEARCH_TYPES, players=players, player_total=player_total,
         total_pages=total_pages, page_size=PAGE_SIZE, error=error,
         viewer_available="play_viewer.index" in current_app.view_functions,
+        teams=teams,
     ), status
