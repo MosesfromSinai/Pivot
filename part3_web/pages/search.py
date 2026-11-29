@@ -1,4 +1,6 @@
-from flask import Blueprint, current_app, render_template, request
+from time import perf_counter
+
+from flask import Blueprint, current_app, g, has_request_context, render_template, request
 
 from db import DatabaseError, query
 
@@ -50,6 +52,16 @@ EXTRA_TEAM_NAMES = {
 }
 
 
+def search_query(sql, params=None):
+    if not has_request_context():
+        return query(sql, params)
+    started = perf_counter()
+    try:
+        return query(sql, params)
+    finally:
+        g.search_query_ms = getattr(g, "search_query_ms", 0.0) + (perf_counter() - started) * 1000
+
+
 def team_period():
     return {"surfaces": {
         surface: {"games": 0, "injuries": 0, "rate": None}
@@ -64,7 +76,7 @@ def attach_team_summaries(teams):
     for team in teams:
         team["summary"], team["seasons"] = team_period(), {}
     placeholders = ", ".join(["%s"] * len(teams))
-    rows = query(
+    rows = search_query(
         "SELECT team, season, surface, games, injuries FROM league_injury_rates"
         f" WHERE team IN ({placeholders}) ORDER BY team, season DESC, surface",
         tuple(by_team),
@@ -106,7 +118,7 @@ def load_teams(q):
         placeholders = ", ".join(["%s"] * len(codes))
         sql += f" OR UPPER(team) IN ({placeholders})"
         params.extend(codes)
-    rows = query(sql + " ORDER BY team", tuple(params))
+    rows = search_query(sql + " ORDER BY team", tuple(params))
     return [{"team": row["team"], "name": names.get(row["team"].upper(), row["team"])} for row in rows]
 
 
@@ -118,7 +130,7 @@ def attach_injury_plays(players):
     if not injured_ids:
         return
     placeholders = ", ".join(["%s"] * len(injured_ids))
-    rows = query(
+    rows = search_query(
         "SELECT player_key, play_key FROM play_features"
         f" WHERE is_injury = %s AND player_key IN ({placeholders})"
         " ORDER BY player_key, play_key",
@@ -130,7 +142,7 @@ def attach_injury_plays(players):
 
 def load_players(q, page):
     pattern = f"%{q}%"
-    counts = query(
+    counts = search_query(
         "SELECT COUNT(DISTINCT player_key) AS total FROM play_features"
         " WHERE CAST(player_key AS CHAR) LIKE %s",
         (pattern,),
@@ -138,7 +150,7 @@ def load_players(q, page):
     total = counts[0]["total"]
     total_pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
     page = min(page, max(1, total_pages))
-    players = query(
+    players = search_query(
         "SELECT player_key,"
         " GROUP_CONCAT(DISTINCT NULLIF(TRIM(roster_position), '')"
         " ORDER BY NULLIF(TRIM(roster_position), '') SEPARATOR ', ') AS positions,"
@@ -158,6 +170,7 @@ def load_players(q, page):
 
 @bp.route("/search")
 def index():
+    g.search_query_ms = 0.0
     q = request.args.get("q", "").strip()
     search_type = request.args.get("type", "all").strip().lower()
     if search_type not in {key for key, _ in SEARCH_TYPES}:
@@ -183,10 +196,16 @@ def index():
             error = "Team search is unavailable. Please try again later."
             status = 503
 
+    result_total, query_ms = None, None
+    if not error and (players is not None or teams is not None):
+        result_total = player_total + len(teams or [])
+        query_ms = g.search_query_ms
+
     return render_template(
         "search.html", q=q, search_type=search_type, page=page,
         search_types=SEARCH_TYPES, players=players, player_total=player_total,
         total_pages=total_pages, page_size=PAGE_SIZE, error=error,
         viewer_available="play_viewer.index" in current_app.view_functions,
         teams=teams, min_injuries=MIN_INJURIES,
+        result_total=result_total, query_ms=query_ms,
     ), status

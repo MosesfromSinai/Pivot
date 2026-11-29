@@ -63,6 +63,12 @@
   </nav>
 
   <p id="search-hint" class="caption">Search players by numeric ID, or teams by abbreviation, city, or name.</p>
+  {% if result_total is not none %}
+  <div id="search-summary" class="panel-header caption" role="status">
+    <span>{{ result_total }} matching {{ 'result' if result_total == 1 else 'results' }}</span>
+    <span class="mono" title="Includes MySQL connection and result fetching time.">Query time {{ '%.1f'|format(query_ms) }} ms</span>
+  </div>
+  {% endif %}
   {% if not q %}
   <div class="empty">
     <h2>Find a player or team</h2>
