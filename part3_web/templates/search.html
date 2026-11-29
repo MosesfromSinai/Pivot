@@ -42,13 +42,45 @@
   </nav>
 
   <p id="search-hint" class="caption">Search players by numeric ID, or teams by abbreviation, city, or name.</p>
-  {% if q %}
-  <p class="note note-warn" role="status">Search results are not available yet.</p>
-  {% else %}
+  {% if not q %}
   <div class="empty">
     <h2>Find a player or team</h2>
     <p>Enter a search above to get started.</p>
   </div>
+  {% else %}
+    {% if not error and players is not none %}
+    <p class="caption" role="status">
+      {{ player_total }} matching {{ 'player' if player_total == 1 else 'players' }}
+      {% if players %}
+      &middot; Showing {{ (page - 1) * page_size + 1 }} to {{ [page * page_size, player_total]|min }}
+      {% endif %}
+    </p>
+    {% if players %}
+    <table class="table">
+      <caption class="stat-label">Matching player IDs</caption>
+      <thead><tr><th scope="col">Player ID</th></tr></thead>
+      <tbody>
+        {% for player in players %}
+        <tr><td class="mono">{{ player.player_key }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if total_pages > 1 %}
+    <nav class="toolbar" aria-label="Player result pages">
+      {% if page > 1 %}<a href="{{ url_for('search.index', q=q, type=search_type, page=page-1) }}">Previous</a>{% endif %}
+      <span class="mono">Page {{ page }} of {{ total_pages }}</span>
+      {% if page < total_pages %}<a href="{{ url_for('search.index', q=q, type=search_type, page=page+1) }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <p class="empty">No matching players. Try another numeric player ID.</p>
+    {% endif %}
+    {% elif not error and search_type != 'teams' %}
+    <p class="note" role="status">Player IDs contain digits 0&ndash;9. Try a numeric player ID.</p>
+    {% endif %}
+    {% if search_type != 'players' %}
+    <p class="note note-warn" role="status">Team search results are not available yet.</p>
+    {% endif %}
   {% endif %}
 </section>
 {% endblock %}
