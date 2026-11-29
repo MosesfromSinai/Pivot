@@ -18,6 +18,7 @@
   .search-split .synthetic { background: var(--synthetic-light); }
   .search-split .natural { background: var(--natural); }
   .search-split .unknown { background: var(--muted); }
+  .search-injury-links { margin: 6px 0 0; padding-left: 18px; }
 </style>
 
 <section class="panel search-page" aria-labelledby="search-heading">
@@ -72,6 +73,7 @@
           <th scope="col" class="num">Plays</th>
           <th scope="col">Plays by surface</th>
           <th scope="col" class="num">Injuries</th>
+          <th scope="col">Injury plays</th>
         </tr>
       </thead>
       <tbody>
@@ -97,6 +99,22 @@
             </div>
           </td>
           <td class="num">{{ player.injuries|int }}</td>
+          <td>
+            {% if player.injury_plays %}
+            <details>
+              <summary>View {{ player.injury_plays|length }} {{ 'play' if player.injury_plays|length == 1 else 'plays' }}</summary>
+              <ul class="search-injury-links">
+                {% for key in player.injury_plays %}
+                <li>{% if viewer_available %}<a href="{{ url_for('play_viewer.index', key=key) }}" class="mono">{{ key }}</a>{% else %}<span class="mono">{{ key }}</span>{% endif %}</li>
+                {% endfor %}
+              </ul>
+            </details>
+            {% elif player.injuries %}
+            <span class="muted">Injury-play details unavailable.</span>
+            {% else %}
+            <span class="muted">No injury plays.</span>
+            {% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>
@@ -104,6 +122,9 @@
     </div>
     <p class="foot">Source: tracking sample. Games, plays, and injury totals reflect available player-plays across all surfaces, not full career totals.</p>
     <p class="foot">H1 context: play counts show surface exposure when interpreting injury totals. Unknown surfaces are shown in gray.</p>
+    {% if not viewer_available and players|selectattr('injury_plays')|list %}
+    <p class="note note-warn">Play Viewer is currently unavailable. Injury play IDs are shown without links.</p>
+    {% endif %}
     {% if total_pages > 1 %}
     <nav class="toolbar" aria-label="Player result pages">
       {% if page > 1 %}<a href="{{ url_for('search.index', q=q, type=search_type, page=page-1) }}">Previous</a>{% endif %}

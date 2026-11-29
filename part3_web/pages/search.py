@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request
+from flask import Blueprint, current_app, render_template, request
 
 from db import DatabaseError, query
 
@@ -7,6 +7,24 @@ NAV_TITLE = "Search"
 
 SEARCH_TYPES = (("all", "All"), ("players", "Players"), ("teams", "Teams"))
 PAGE_SIZE = 25
+
+
+def attach_injury_plays(players):
+    by_player = {player["player_key"]: [] for player in players}
+    for player in players:
+        player["injury_plays"] = by_player[player["player_key"]]
+    injured_ids = [player["player_key"] for player in players if player["injuries"] > 0]
+    if not injured_ids:
+        return
+    placeholders = ", ".join(["%s"] * len(injured_ids))
+    rows = query(
+        "SELECT player_key, play_key FROM play_features"
+        f" WHERE is_injury = %s AND player_key IN ({placeholders})"
+        " ORDER BY player_key, play_key",
+        (True, *injured_ids),
+    )
+    for row in rows:
+        by_player[row["player_key"]].append(row["play_key"])
 
 
 def load_players(q, page):
@@ -50,6 +68,7 @@ def index():
     if q and search_type != "teams" and q.isascii() and q.isdecimal():
         try:
             players, player_total, total_pages, page = load_players(q, page)
+            attach_injury_plays(players)
         except DatabaseError:
             error = "Player search is unavailable. Please try again later."
             status = 503
@@ -58,4 +77,5 @@ def index():
         "search.html", q=q, search_type=search_type, page=page,
         search_types=SEARCH_TYPES, players=players, player_total=player_total,
         total_pages=total_pages, page_size=PAGE_SIZE, error=error,
+        viewer_available="play_viewer.index" in current_app.view_functions,
     ), status
