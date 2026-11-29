@@ -24,12 +24,16 @@ def load_players(q, page):
         " GROUP_CONCAT(DISTINCT NULLIF(TRIM(roster_position), '')"
         " ORDER BY NULLIF(TRIM(roster_position), '') SEPARATOR ', ') AS positions,"
         " COUNT(DISTINCT game_id) AS games, COUNT(*) AS plays,"
+        " COUNT(CASE WHEN field_type = %s THEN 1 END) AS synthetic_plays,"
+        " COUNT(CASE WHEN field_type = %s THEN 1 END) AS natural_plays,"
         " SUM(is_injury) AS injuries FROM play_features"
         " WHERE CAST(player_key AS CHAR) LIKE %s"
         " GROUP BY player_key"
         " ORDER BY player_key LIMIT %s OFFSET %s",
-        (pattern, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+        ("Synthetic", "Natural", pattern, PAGE_SIZE, (page - 1) * PAGE_SIZE),
     ) if total else []
+    for player in players:
+        player["unknown_plays"] = player["plays"] - player["synthetic_plays"] - player["natural_plays"]
     return players, total, total_pages, page
 
 
