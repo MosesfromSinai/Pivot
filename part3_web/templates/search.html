@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+
+{% block content %}
+<style>
+  .search-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 20px 0 16px; }
+  .search-field { flex: 1 1 240px; min-width: 0; }
+  .search-field label { display: block; margin-bottom: 6px; }
+  .search-input { width: 100%; min-height: 44px; padding: 10px 12px; font: inherit;
+    background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+  .search-submit { min-height: 44px; padding: 10px 22px; font: 600 16px var(--heading);
+    text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer;
+    background: var(--synthetic); color: var(--text); border: 1px solid var(--synthetic-light); }
+  .search-page .tab { text-decoration: none; }
+  .search-page :focus-visible { outline: 2px solid var(--synthetic-light); outline-offset: 3px; }
+</style>
+
+<section class="panel search-page" aria-labelledby="search-heading">
+  <header class="panel-header">
+    <h1 id="search-heading" class="dash-title">Search</h1>
+    <span class="src">Players / Teams</span>
+  </header>
+
+  <form method="get" action="{{ url_for('search.index') }}" class="search-form" role="search">
+    <input type="hidden" name="type" value="{{ search_type }}">
+    <div class="search-field">
+      <label for="search-q" class="stat-label">Player ID or team</label>
+      <input id="search-q" class="search-input" type="search" name="q" value="{{ q }}"
+             placeholder="Player ID, team city, or team name" aria-describedby="search-hint">
+    </div>
+    <button type="submit" class="search-submit">Search</button>
+  </form>
+
+  <nav class="toolbar" aria-label="Search categories">
+    <div class="seg">
+      {% for key, label in search_types %}
+      <a href="{{ url_for('search.index', q=q, type=key, page=1) }}"
+         class="tab{{ ' active' if search_type == key }}"
+         {% if search_type == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </nav>
+
+  <p id="search-hint" class="caption">Search players by numeric ID, or teams by abbreviation, city, or name.</p>
+  {% if q %}
+  <p class="note note-warn" role="status">Search results are not available yet.</p>
+  {% else %}
+  <div class="empty">
+    <h2>Find a player or team</h2>
+    <p>Enter a search above to get started.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
