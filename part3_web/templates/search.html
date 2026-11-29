@@ -13,6 +13,7 @@
     background: var(--synthetic); color: var(--text); border: 1px solid var(--synthetic-light); }
   .search-page .tab { text-decoration: none; }
   .search-page :focus-visible { outline: 2px solid var(--synthetic-light); outline-offset: 3px; }
+  .search-table { overflow-x: auto; }
 </style>
 
 <section class="panel search-page" aria-labelledby="search-heading">
@@ -56,15 +57,32 @@
       {% endif %}
     </p>
     {% if players %}
+    <div class="search-table" role="region" aria-label="Player summaries" tabindex="0">
     <table class="table">
-      <caption class="stat-label">Matching player IDs</caption>
-      <thead><tr><th scope="col">Player ID</th></tr></thead>
+      <caption class="stat-label">Player summaries</caption>
+      <thead>
+        <tr>
+          <th scope="col">Player ID</th>
+          <th scope="col">Position</th>
+          <th scope="col" class="num">Games</th>
+          <th scope="col" class="num">Plays</th>
+          <th scope="col" class="num">Injuries</th>
+        </tr>
+      </thead>
       <tbody>
         {% for player in players %}
-        <tr><td class="mono">{{ player.player_key }}</td></tr>
+        <tr>
+          <td class="mono">{{ player.player_key }}</td>
+          <td>{{ player.positions or 'Unknown' }}</td>
+          <td class="num">{{ player.games }}</td>
+          <td class="num">{{ player.plays }}</td>
+          <td class="num">{{ player.injuries|int }}</td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>
+    </div>
+    <p class="foot">Source: tracking sample. Games, plays, and injury totals reflect available player-plays across all surfaces, not full career totals.</p>
     {% if total_pages > 1 %}
     <nav class="toolbar" aria-label="Player result pages">
       {% if page > 1 %}<a href="{{ url_for('search.index', q=q, type=search_type, page=page-1) }}">Previous</a>{% endif %}

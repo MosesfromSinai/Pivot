@@ -20,8 +20,13 @@ def load_players(q, page):
     total_pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
     page = min(page, max(1, total_pages))
     players = query(
-        "SELECT DISTINCT player_key FROM play_features"
+        "SELECT player_key,"
+        " GROUP_CONCAT(DISTINCT NULLIF(TRIM(roster_position), '')"
+        " ORDER BY NULLIF(TRIM(roster_position), '') SEPARATOR ', ') AS positions,"
+        " COUNT(DISTINCT game_id) AS games, COUNT(*) AS plays,"
+        " SUM(is_injury) AS injuries FROM play_features"
         " WHERE CAST(player_key AS CHAR) LIKE %s"
+        " GROUP BY player_key"
         " ORDER BY player_key LIMIT %s OFFSET %s",
         (pattern, PAGE_SIZE, (page - 1) * PAGE_SIZE),
     ) if total else []
