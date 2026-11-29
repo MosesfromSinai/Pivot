@@ -57,3 +57,13 @@ CREATE TABLE IF NOT EXISTS timing_results (
     seconds        DOUBLE    NOT NULL,
     run_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS stadiums (
+    team    VARCHAR(8) PRIMARY KEY,
+    stadium VARCHAR(64),
+    city    VARCHAR(64),
+    lat     DOUBLE,
+    lon     DOUBLE,
+    surface VARCHAR(16),
+    roof    VARCHAR(16)
+);
