@@ -123,21 +123,29 @@ def load_teams(q):
 
 
 def attach_injury_plays(players):
-    by_player = {player["player_key"]: [] for player in players}
+    by_player = {player["player_key"]: player for player in players}
     for player in players:
-        player["injury_plays"] = by_player[player["player_key"]]
+        player["injury_plays"] = []
+        player["injury_surfaces"] = {surface: 0 for surface in ("Synthetic", "Natural", "Unknown")}
     injured_ids = [player["player_key"] for player in players if player["injuries"] > 0]
-    if not injured_ids:
-        return
     placeholders = ", ".join(["%s"] * len(injured_ids))
     rows = search_query(
-        "SELECT player_key, play_key FROM play_features"
+        "SELECT player_key, play_key, field_type FROM play_features"
         f" WHERE is_injury = %s AND player_key IN ({placeholders})"
         " ORDER BY player_key, play_key",
         (True, *injured_ids),
-    )
+    ) if injured_ids else []
     for row in rows:
-        by_player[row["player_key"]].append(row["play_key"])
+        player = by_player[row["player_key"]]
+        player["injury_plays"].append(row["play_key"])
+        surface = row["field_type"] if row["field_type"] in ("Synthetic", "Natural") else "Unknown"
+        player["injury_surfaces"][surface] += 1
+    for player in players:
+        player["injury_details_complete"] = len(player["injury_plays"]) == int(player["injuries"])
+        player["insufficient"] = not player["injury_details_complete"] or any(
+            player["injury_surfaces"][surface] < MIN_INJURIES
+            for surface in ("Synthetic", "Natural")
+        )
 
 
 def load_players(q, page):
@@ -204,7 +212,7 @@ def index():
     return render_template(
         "search.html", q=q, search_type=search_type, page=page,
         search_types=SEARCH_TYPES, players=players, player_total=player_total,
-        total_pages=total_pages, page_size=PAGE_SIZE, error=error,
+        total_pages=total_pages, page_size=PAGE_SIZE, search_error=error,
         viewer_available="play_viewer.index" in current_app.view_functions,
         teams=teams, min_injuries=MIN_INJURIES,
         result_total=result_total, query_ms=query_ms,

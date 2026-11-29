@@ -34,6 +34,7 @@
   .search-split .natural { background: var(--natural); }
   .search-split .unknown { background: var(--muted); }
   .search-injury-links { margin: 6px 0 0; padding-left: 18px; }
+  .search-page .empty .mono { overflow-wrap: anywhere; }
 </style>
 
 <section class="panel search-page" aria-labelledby="search-heading">
@@ -69,13 +70,27 @@
     <span class="mono" title="Includes MySQL connection and result fetching time.">Query time {{ '%.1f'|format(query_ms) }} ms</span>
   </div>
   {% endif %}
-  {% if not q %}
+  {% if search_error %}
+  <div class="note note-error" role="alert">
+    <p>{{ search_error }}</p>
+    <a href="{{ url_for('search.index', q=q, type=search_type, page=page) }}">Retry search</a>
+    &middot; <a href="{{ url_for('search.index') }}">Clear search</a>
+  </div>
+  {% elif not q %}
   <div class="empty">
     <h2>Find a player or team</h2>
     <p>Enter a search above to get started.</p>
   </div>
+  {% elif result_total == 0 %}
+  <div class="empty" role="status">
+    <h2>No matches</h2>
+    <p>{% if search_type == 'players' %}No matching players.{% elif search_type == 'teams' %}No matching teams.{% else %}No matching players or teams.{% endif %}</p>
+    <p>Search: <span class="mono">{{ q }}</span></p>
+    <p>Try a numeric player ID, or a team abbreviation, city, or name.</p>
+    <a href="{{ url_for('search.index') }}">Clear search</a>
+  </div>
   {% else %}
-    {% if not error and players is not none %}
+    {% if players is not none %}
     <p class="caption" role="status">
       {{ player_total }} matching {{ 'player' if player_total == 1 else 'players' }}
       {% if players %}
@@ -118,12 +133,19 @@
               Synthetic {{ player.synthetic_plays }} &middot; Natural {{ player.natural_plays }}
               {% if player.unknown_plays %}&middot; Unknown {{ player.unknown_plays }}{% endif %}
             </div>
+            <div class="stat-sub">
+              {% if player.injury_details_complete %}
+              Injury plays: Synthetic {{ player.injury_surfaces.Synthetic }} &middot; Natural {{ player.injury_surfaces.Natural }}
+              {% if player.injury_surfaces.Unknown %}&middot; Unknown {{ player.injury_surfaces.Unknown }}{% endif %}
+              {% else %}Injury surface counts unavailable.{% endif %}
+            </div>
+            {% if player.insufficient %}<span class="tag">{{ 'Too few to compare' if player.injury_details_complete else 'Incomplete injury details' }}</span>{% endif %}
           </td>
           <td class="num">{{ player.injuries|int }}</td>
           <td>
             {% if player.injury_plays %}
             <details>
-              <summary>View {{ player.injury_plays|length }} {{ 'play' if player.injury_plays|length == 1 else 'plays' }}</summary>
+              <summary>View {{ player.injury_plays|length }}{% if not player.injury_details_complete %} of {{ player.injuries|int }}{% endif %} {{ 'play' if player.injuries == 1 else 'plays' }}</summary>
               <ul class="search-injury-links">
                 {% for key in player.injury_plays %}
                 <li>{% if viewer_available %}<a href="{{ url_for('play_viewer.index', key=key) }}" class="mono">{{ key }}</a>{% else %}<span class="mono">{{ key }}</span>{% endif %}</li>
@@ -143,6 +165,9 @@
     </div>
     <p class="foot">Source: tracking sample. Games, plays, and injury totals reflect available player-plays across all surfaces, not full career totals.</p>
     <p class="foot">H1 context: play counts show surface exposure when interpreting injury totals. Unknown surfaces are shown in gray.</p>
+    {% if players|selectattr('insufficient')|list %}
+    <p class="note note-warn">Synthetic and Natural each need at least {{ min_injuries }} injury plays and complete injury details for comparison. Do not compare injury risk for flagged players.</p>
+    {% endif %}
     {% if not viewer_available and players|selectattr('injury_plays')|list %}
     <p class="note note-warn">Play Viewer is currently unavailable. Injury play IDs are shown without links.</p>
     {% endif %}
@@ -156,10 +181,10 @@
     {% else %}
     <p class="empty">No matching players. Try another numeric player ID.</p>
     {% endif %}
-    {% elif not error and search_type != 'teams' %}
+    {% elif search_type == 'players' %}
     <p class="note" role="status">Player IDs contain digits 0&ndash;9. Try a numeric player ID.</p>
     {% endif %}
-    {% if not error and teams is not none %}
+    {% if teams is not none %}
     <section aria-labelledby="team-results-heading">
       <h2 id="team-results-heading">Teams</h2>
       <p class="caption" role="status">{{ teams|length }} matching {{ 'team' if teams|length == 1 else 'teams' }}</p>
