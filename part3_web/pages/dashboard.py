@@ -14,7 +14,7 @@ TABS = [
     ("temperature_band", "Temperature"),
     ("stadium", "Stadium Type"),
 ]
-SKILL = {"Wide Receiver", "Running Back", "Tight End", "Cornerback", "Safety"}
+SKILL = {"Wide Receiver", "Running Back", "Cornerback", "Safety"}
 LINEMEN = {"Offensive Lineman", "Defensive Lineman"}
 ANKLE_FOOT = {"Ankle", "Foot", "Toes", "Heel"}
 SIDES = {"Synthetic": "syn", "Natural": "nat"}
