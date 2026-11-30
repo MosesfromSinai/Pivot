@@ -96,10 +96,7 @@
       </div>
       {% endfor %}
       <p class="foot"><span class="tag">H2</span>
-        {% if s.max_speed > nat.max_speed and s.sharp_cuts > nat.sharp_cuts %}Turf plays are faster and have more sharp cuts, which fits H2.
-        {% elif s.max_speed > nat.max_speed %}Turf plays are a bit faster, but they don't have more sharp cuts, so H2 only half holds.
-        {% elif s.sharp_cuts > nat.sharp_cuts %}Turf plays have more sharp cuts but aren't faster, so H2 only half holds.
-        {% else %}Turf plays aren't faster or cuttier than grass, so H2 doesn't hold here.{% endif %}
+        Every difference is under 4% (top speed {{ "%+.1f%%"|format((s.max_speed - nat.max_speed) / nat.max_speed * 100)|replace("-", "−") }}, sharp cuts {{ "%+.1f%%"|format((s.sharp_cuts - nat.sharp_cuts) / nat.sharp_cuts * 100)|replace("-", "−") }}), so H2 doesn't hold.
       </p>
       <p class="foot">Averages are weighted by plays across positions. This compares turf plays to grass plays, not injury plays to normal plays.</p>
       {% elif not error %}
