@@ -67,3 +67,14 @@ CREATE TABLE IF NOT EXISTS stadiums (
     surface VARCHAR(16),
     roof    VARCHAR(16)
 );
+
+-- Tracking records used by the Part 3 Play Viewer.
+CREATE TABLE IF NOT EXISTS play_tracks (
+    play_key VARCHAR(32) NOT NULL,
+    time DOUBLE NOT NULL,
+    x DOUBLE,
+    y DOUBLE,
+    speed DOUBLE,
+    dir DOUBLE,
+    PRIMARY KEY (play_key, time)
+);

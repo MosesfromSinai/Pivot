@@ -1,0 +1,906 @@
+{% extends "base.html" %}
+{% block title %}Play Viewer{% endblock %}
+
+{% block content %}
+
+<style>
+    .pv-controls {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .pv-btn {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 8px 14px;
+        cursor: pointer;
+        font-family: var(--heading);
+        font-size: 16px;
+    }
+
+    .pv-btn:hover,
+    .pv-btn.active {
+        background: var(--synthetic);
+        color: white;
+    }
+
+    .pv-slider {
+        flex: 1;
+        min-width: 120px;
+        accent-color: #3B7DDD;
+        cursor: pointer;
+    }
+
+    .pv-time {
+        font: 12px var(--mono);
+        color: var(--muted);
+    }
+
+    .pv-field {
+        display: block;
+        width: 100%;
+        max-height: 380px;
+        background: #101115;
+        border: 1px solid var(--border);
+    }
+
+    .pv-live {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        background: var(--bg);
+        border: 1px solid var(--border);
+    }
+
+    .pv-live > div {
+        padding: 10px 14px;
+        border-right: 1px solid var(--border);
+    }
+
+    .pv-live > div:last-child {
+        border-right: 0;
+    }
+
+    .pv-value {
+        font: 20px var(--mono);
+    }
+
+    .pv-panel {
+        padding: 14px 20px;
+    }
+
+    .pv-stats .stat-big {
+        font-size: 36px;
+    }
+
+    .pv-select {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 9px;
+        font-family: var(--mono);
+        max-width: 100%;
+    }
+</style>
+
+<div class="dash">
+
+    <!-- Player header -->
+    <div class="dash-head">
+        <div>
+            <div class="crumb">Play Viewer / NFL Tracking</div>
+
+            {% if stats %}
+            <h1 class="dash-title" style="font-size: 42px;">
+                Player {{ stats.player_key }} · {{ stats.roster_position }}
+            </h1>
+            {% else %}
+            <h1 class="dash-title">Play Viewer</h1>
+            {% endif %}
+        </div>
+
+        <div class="seg">
+            <a href="{{ url_for('play_viewer.index', type='injury') }}"
+               class="tab {{ 'active' if mode == 'injury' }}"
+               style="text-decoration:none;">
+                Injury Play
+            </a>
+
+            <a href="{{ url_for('play_viewer.index', type='normal') }}"
+               class="tab {{ 'active' if mode == 'normal' }}"
+               style="text-decoration:none;">
+                Normal Play
+            </a>
+        </div>
+    </div>
+
+    <!-- Select a play -->
+    <div class="pv-panel">
+        <form method="GET"
+              action="{{ url_for('play_viewer.index') }}"
+              class="pv-controls">
+
+            <input type="hidden" name="type" value="{{ mode }}">
+
+            <label for="play-select" class="stat-label">
+                Select Play
+            </label>
+
+            <select name="key" id="play-select" class="pv-select">
+                {% for play in plays %}
+                <option value="{{ play.play_key }}"
+                    {% if play.play_key == key %}selected{% endif %}>
+                    {{ play.play_key }} |
+                    {{ play.roster_position }} |
+                    {{ play.field_type }}
+                </option>
+                {% endfor %}
+            </select>
+
+            <button type="submit" class="pv-btn active"
+                    {% if not plays %}disabled{% endif %}>
+                View Play
+            </button>
+
+            <span class="muted">
+                {{ plays|length }} available plays
+            </span>
+        </form>
+    </div>
+
+    {% if message %}
+    <div class="pv-panel">
+        <div class="note note-warn">{{ message }}</div>
+    </div>
+    {% endif %}
+
+    {% if stats and tracks %}
+
+    <!-- Playback controls -->
+    <div class="pv-panel pv-controls">
+
+        <button id="play-btn" class="pv-btn active">
+            ▶ Play
+        </button>
+
+        <button id="restart-btn" class="pv-btn">
+            ↻ Restart
+        </button>
+
+        <input id="timeline" class="pv-slider"
+               type="range" min="0" value="0"
+               max="{{ tracks|length - 1 }}"
+               aria-label="Playback timeline">
+
+        <span id="time-display" class="pv-time">0.0 s</span>
+        <span id="frame-display" class="pv-time">Frame 0</span>
+
+        <div class="seg">
+            <button class="pv-btn rate-btn" data-rate="0.5">
+                0.5×
+            </button>
+
+            <button class="pv-btn rate-btn active" data-rate="1">
+                1×
+            </button>
+
+            <button class="pv-btn rate-btn" data-rate="2">
+                2×
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Football field -->
+    <div class="pv-panel">
+
+        <div class="cell-head">
+            <div class="pv-controls">
+
+                <span class="src"
+                      style="color:{{ '#E63946' if stats.is_injury else '#5E8C4A' }}">
+                    {{ "Injury Play" if stats.is_injury else "Normal Play" }}
+                </span>
+
+                <span class="mono muted">{{ stats.play_key }}</span>
+                <span class="src">{{ stats.field_type }}</span>
+            </div>
+
+            <div class="pv-controls">
+                <button id="zoom-btn" class="pv-btn active">
+                    Auto Zoom
+                </button>
+
+                <span class="src">SRC: TRACKING</span>
+            </div>
+        </div>
+
+        <svg id="football-field"
+             viewBox="0 0 120 53.3"
+             class="pv-field"
+             role="img"
+             aria-label="Animated player movement">
+
+            <rect width="120" height="53.3"
+                  fill="#101115"/>
+
+            <rect width="10" height="53.3"
+                  fill="#1c2028"/>
+
+            <rect x="110" width="10" height="53.3"
+                  fill="#1c2028"/>
+
+            <!-- Yard lines -->
+            {% for yard in range(10, 111, 5) %}
+            <line x1="{{ yard }}" y1="0"
+                  x2="{{ yard }}" y2="53.3"
+                  stroke="#34363d"
+                  stroke-width="0.8"
+                  vector-effect="non-scaling-stroke"/>
+            {% endfor %}
+
+            <!-- Yard numbers -->
+            {% for yard in range(20, 101, 10) %}
+            {% set number = [yard - 10, 110 - yard]|min %}
+
+            <text class="yard-top" x="{{ yard }}" y="4"
+                  fill="#777" font-size="2"
+                  text-anchor="middle">{{ number }}</text>
+
+            <text class="yard-bottom" x="{{ yard }}" y="50"
+                  fill="#777" font-size="2"
+                  text-anchor="middle">{{ number }}</text>
+
+            {% endfor %}
+
+            <!-- Field border -->
+            <rect width="120" height="53.3"
+                  fill="none" stroke="#555"
+                  stroke-width="1"
+                  vector-effect="non-scaling-stroke"/>
+
+            <!-- Full route shown faintly -->
+            <polyline id="full-path"
+                      fill="none"
+                      stroke="#3B7DDD"
+                      opacity="0.18"
+                      stroke-width="2"
+                      vector-effect="non-scaling-stroke"/>
+
+            <!-- Route traveled during playback -->
+            <polyline id="movement-path"
+                      fill="none"
+                      stroke="#3B7DDD"
+                      stroke-width="2.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      vector-effect="non-scaling-stroke"/>
+
+            <g id="cut-markers"></g>
+
+            <!-- Player position -->
+            <circle id="player-dot"
+                    r="0.8"
+                    fill="#FFFFFF"/>
+
+        </svg>
+
+        <div class="legend" style="margin-top:8px;">
+            <span style="color:#3B7DDD;">━ Movement</span>
+            <span style="color:#E63946;">━ Sharp Cut</span>
+            <span>● Player</span>
+        </div>
+
+        <!-- Current frame statistics -->
+        <div class="pv-live" style="margin-top:12px;">
+
+            <div>
+                <div class="stat-label">Speed · yd/s</div>
+                <div id="live-speed" class="pv-value">—</div>
+            </div>
+
+            <div>
+                <div class="stat-label">Direction · deg</div>
+                <div id="live-dir" class="pv-value">—</div>
+            </div>
+
+            <div>
+                <div class="stat-label">X · yd</div>
+                <div id="live-x" class="pv-value">—</div>
+            </div>
+
+            <div>
+                <div class="stat-label">Y · yd</div>
+                <div id="live-y" class="pv-value">—</div>
+            </div>
+
+        </div>
+
+        <p class="caption">
+            H2: The movement path shows how players move during
+            an active play. Red segments highlight sharp cuts.
+        </p>
+
+    </div>
+
+    <!-- Speed chart -->
+    <div class="pv-panel">
+
+        <div class="cell-head">
+            <h2>Speed Trace · yd/s</h2>
+            <span class="src">SRC: TRACKING</span>
+        </div>
+
+        <div class="chart-box" style="height:180px;">
+            <canvas id="speedChart"></canvas>
+        </div>
+
+        <p id="chart-error" class="note note-error" hidden>
+            Speed chart could not load.
+        </p>
+
+        <p class="caption">
+            H2: The speed trace shows acceleration, slowing down,
+            and speed during sharp directional changes.
+        </p>
+
+    </div>
+
+    <!-- Overall statistics -->
+    {% macro value(number) %}
+        {{ "%.2f"|format(number) if number is not none else "N/A" }}
+    {% endmacro %}
+
+    <div class="stat-strip pv-stats">
+
+        <div class="stat">
+            <div class="stat-label">Top Speed</div>
+            <div class="stat-big">{{ value(stats.max_speed) }}</div>
+            <div class="stat-sub">yd/s</div>
+        </div>
+
+        <div class="stat">
+            <div class="stat-label">Sharp Cuts</div>
+            <div class="stat-big red">{{ stats.sharp_cuts }}</div>
+            <div class="stat-sub">directional changes</div>
+        </div>
+
+        <div class="stat">
+            <div class="stat-label">Distance</div>
+            <div class="stat-big">{{ value(stats.distance_yd) }}</div>
+            <div class="stat-sub">yards</div>
+        </div>
+
+        <div class="stat">
+            <div class="stat-label">Duration</div>
+            <div class="stat-big">{{ value(stats.duration_s) }}</div>
+            <div class="stat-sub">seconds</div>
+        </div>
+
+    </div>
+
+    {% if cuts|length != stats.sharp_cuts %}
+    <div class="pv-panel">
+        <p class="note note-warn">
+            Visible cut count differs from the stored Part 2 count.
+            Some tracking frames may be missing.
+        </p>
+    </div>
+    {% endif %}
+
+    <div class="pv-panel">
+        <p class="foot">
+            Field dimensions: 120 × 53.3 yards.
+            Sharp cuts require a directional change of at least
+            45 degrees over approximately 0.5 seconds,
+            with both endpoint speeds at least 1 yd/s.
+            Consecutive qualifying windows count as one cut.
+        </p>
+
+        <p class="foot">
+            Source: NFL tracking data processed with Spark and
+            stored in MySQL. Individual plays do not establish
+            that a surface caused an injury.
+        </p>
+    </div>
+
+    <!-- Real data from Flask -->
+    <script id="track-data" type="application/json">
+        {{ tracks | tojson }}
+    </script>
+
+    <script id="cut-data" type="application/json">
+        {{ cuts | tojson }}
+    </script>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+{% if stats and tracks %}
+
+<script>
+    const tracks = JSON.parse(
+        document.getElementById("track-data").textContent
+    );
+
+    const cuts = JSON.parse(
+        document.getElementById("cut-data").textContent
+    );
+
+    const field = document.getElementById("football-field");
+    const movement = document.getElementById("movement-path");
+    const fullPath = document.getElementById("full-path");
+    const player = document.getElementById("player-dot");
+    const cutGroup = document.getElementById("cut-markers");
+    const slider = document.getElementById("timeline");
+    const playBtn = document.getElementById("play-btn");
+    const zoomBtn = document.getElementById("zoom-btn");
+
+    const svgNS = "http://www.w3.org/2000/svg";
+    const duration = tracks[tracks.length - 1].elapsed;
+
+    let frame = tracks.length - 1;
+    let elapsed = duration;
+    let playing = false;
+    let rate = 1;
+    let lastTick = null;
+    let animationID = null;
+    let zoomed = true;
+    let markerScale = 1;
+    let speedChart = null;
+
+    function pathPoints(points) {
+        return points.map(p =>
+            `${p.x},${53.3 - p.y}`
+        ).join(" ");
+    }
+
+    function format(value, digits = 2) {
+        return Number.isFinite(value)
+            ? value.toFixed(digits)
+            : "N/A";
+    }
+
+    fullPath.setAttribute("points", pathPoints(tracks));
+
+    // Recover the measured angle for each detected cut.
+    const cutWindows = cuts.map(cut => {
+        const index = tracks.findIndex(p => p.time === cut.time);
+
+        if (index < 5) return null;
+
+        const previous = tracks[index - 5];
+
+        let angle = Math.abs(cut.dir - previous.dir) % 360;
+        angle = Math.min(angle, 360 - angle);
+
+        return {
+            index: index,
+            start: index - 5,
+            angle: angle,
+            point: cut
+        };
+    }).filter(Boolean);
+
+    // Draw sharp cuts and separated angle labels.
+    function drawCuts(index) {
+        cutGroup.replaceChildren();
+
+        cutWindows.forEach((cut, number) => {
+            if (cut.index > index) return;
+
+            // Draw the red cut segment.
+            const segment = document.createElementNS(
+                svgNS, "polyline"
+            );
+
+            segment.setAttribute("points", pathPoints(
+                tracks.slice(cut.start, cut.index + 1)
+            ));
+
+            segment.setAttribute("fill", "none");
+            segment.setAttribute("stroke", "#E63946");
+            segment.setAttribute("stroke-width", "3.5");
+            segment.setAttribute("stroke-linecap", "round");
+            segment.setAttribute(
+                "vector-effect", "non-scaling-stroke"
+            );
+
+            cutGroup.appendChild(segment);
+
+            // Draw the sharp cut marker.
+            const marker = document.createElementNS(
+                svgNS, "circle"
+            );
+
+            marker.setAttribute("cx", cut.point.x);
+            marker.setAttribute("cy", 53.3 - cut.point.y);
+            marker.setAttribute("r", 0.65 * markerScale);
+            marker.setAttribute("fill", "#E63946");
+
+            cutGroup.appendChild(marker);
+
+            // Separate angle labels into two columns.
+            const label = document.createElementNS(svgNS, "text");
+            const connector = document.createElementNS(svgNS, "line");
+
+            const view = field.viewBox.baseVal;
+
+            const leftSide = number % 2 === 0;
+            const row = Math.floor(number / 2);
+            const rows = Math.ceil(cutWindows.length / 2);
+
+            const spacing = view.height * 0.7 / (rows + 1);
+
+            const labelX = leftSide
+                ? view.x + view.width * 0.04
+                : view.x + view.width * 0.96;
+
+            const labelY = view.y + view.height * 0.15
+                + spacing * (row + 1);
+
+            // Connect the label to the corresponding cut.
+            connector.setAttribute("x1", cut.point.x);
+            connector.setAttribute("y1", 53.3 - cut.point.y);
+            connector.setAttribute("x2", labelX);
+            connector.setAttribute("y2", labelY);
+            connector.setAttribute("stroke", "#E63946");
+            connector.setAttribute("stroke-width", "1");
+            connector.setAttribute("opacity", "0.65");
+            connector.setAttribute(
+                "vector-effect", "non-scaling-stroke"
+            );
+
+            cutGroup.appendChild(connector);
+
+            // Display the measured angle.
+            label.setAttribute("x", labelX);
+            label.setAttribute("y", labelY);
+            label.setAttribute("fill", "#E63946");
+
+            label.setAttribute("font-size", Math.min(
+                2 * markerScale, spacing * 0.65
+            ));
+
+            label.setAttribute(
+                "text-anchor", leftSide ? "start" : "end"
+            );
+
+            label.setAttribute("dominant-baseline", "middle");
+            label.setAttribute("stroke", "#101115");
+            label.setAttribute("stroke-width", 0.5 * markerScale);
+            label.setAttribute("paint-order", "stroke");
+
+            label.textContent =
+                `C${number + 1} ${Math.round(cut.angle)}°`;
+
+            cutGroup.appendChild(label);
+        });
+    }
+
+    // Zoom around the actual player path.
+    function updateZoom() {
+        let x = 0;
+        let y = 0;
+        let w = 120;
+        let h = 53.3;
+
+        if (zoomed) {
+            const xs = tracks.map(p => p.x);
+            const ys = tracks.map(p => 53.3 - p.y);
+
+            const minX = Math.min(...xs);
+            const maxX = Math.max(...xs);
+            const minY = Math.min(...ys);
+            const maxY = Math.max(...ys);
+
+            const aspect = 120 / 53.3;
+
+            w = Math.min(120, Math.max(
+                36,
+                maxX - minX + 12,
+                (maxY - minY + 10) * aspect
+            ));
+
+            h = w / aspect;
+
+            x = Math.max(0, Math.min(
+                120 - w, (minX + maxX - w) / 2
+            ));
+
+            y = Math.max(0, Math.min(
+                53.3 - h, (minY + maxY - h) / 2
+            ));
+        }
+
+        markerScale = w / 120;
+
+        field.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+        player.setAttribute("r", 0.9 * markerScale);
+
+        document.querySelectorAll(".yard-top").forEach(label => {
+            label.setAttribute("y", y + 4 * markerScale);
+            label.setAttribute("font-size", 2 * markerScale);
+        });
+
+        document.querySelectorAll(".yard-bottom").forEach(label => {
+            label.setAttribute("y", y + h - 3 * markerScale);
+            label.setAttribute("font-size", 2 * markerScale);
+        });
+
+        zoomBtn.textContent = zoomed ? "Auto Zoom" : "Full Field";
+        zoomBtn.classList.toggle("active", zoomed);
+
+        drawCuts(frame);
+    }
+
+    // Update player position and current statistics.
+    function renderFrame(index) {
+        frame = index;
+        const point = tracks[index];
+
+        movement.setAttribute(
+            "points", pathPoints(tracks.slice(0, index + 1))
+        );
+
+        player.setAttribute("cx", point.x);
+        player.setAttribute("cy", 53.3 - point.y);
+
+        drawCuts(index);
+
+        slider.value = index;
+
+        document.getElementById("time-display").textContent =
+            `${point.elapsed.toFixed(1)} / ${duration.toFixed(1)} s`;
+
+        document.getElementById("frame-display").textContent =
+            `Frame ${index + 1}/${tracks.length}`;
+
+        document.getElementById("live-speed").textContent =
+            format(point.speed);
+
+        document.getElementById("live-dir").textContent =
+            format(point.dir, 1);
+
+        document.getElementById("live-x").textContent =
+            format(point.x);
+
+        document.getElementById("live-y").textContent =
+            format(point.y);
+
+        if (speedChart) speedChart.draw();
+    }
+
+    // Pause playback.
+    function pause() {
+        playing = false;
+        cancelAnimationFrame(animationID);
+        animationID = null;
+        lastTick = null;
+        playBtn.textContent = "▶ Play";
+    }
+
+    // Advance playback using the tracking timestamps.
+    function tick(timestamp) {
+        if (!playing) return;
+
+        if (lastTick !== null) {
+            elapsed += (timestamp - lastTick) / 1000 * rate;
+        }
+
+        lastTick = timestamp;
+        elapsed = Math.min(elapsed, duration);
+
+        let index = frame;
+
+        while (
+            index < tracks.length - 1 &&
+            tracks[index + 1].elapsed <= elapsed
+        ) {
+            index++;
+        }
+
+        if (index !== frame) renderFrame(index);
+
+        if (elapsed >= duration) {
+            renderFrame(tracks.length - 1);
+            pause();
+            return;
+        }
+
+        animationID = requestAnimationFrame(tick);
+    }
+
+    // Play and pause button.
+    playBtn.addEventListener("click", () => {
+        if (playing) {
+            pause();
+            return;
+        }
+
+        if (frame === tracks.length - 1) {
+            elapsed = 0;
+            renderFrame(0);
+        }
+
+        playing = true;
+        lastTick = null;
+        playBtn.textContent = "Ⅱ Pause";
+        animationID = requestAnimationFrame(tick);
+    });
+
+    // Restart button.
+    document.getElementById("restart-btn")
+        .addEventListener("click", () => {
+            pause();
+            elapsed = 0;
+            renderFrame(0);
+        });
+
+    // Timeline slider.
+    slider.addEventListener("input", () => {
+        pause();
+
+        const index = Number(slider.value);
+
+        elapsed = tracks[index].elapsed;
+        renderFrame(index);
+    });
+
+    // Playback speed controls.
+    document.querySelectorAll(".rate-btn").forEach(button => {
+        button.addEventListener("click", () => {
+            rate = Number(button.dataset.rate);
+
+            document.querySelectorAll(".rate-btn").forEach(b => {
+                b.classList.remove("active");
+            });
+
+            button.classList.add("active");
+        });
+    });
+
+    // Switch between zoomed and full field views.
+    zoomBtn.addEventListener("click", () => {
+        zoomed = !zoomed;
+        updateZoom();
+    });
+
+    // Red speed segments correspond to detected cut windows.
+    const cutSpeedData = [];
+
+    cutWindows.forEach(cut => {
+        tracks.slice(cut.start, cut.index + 1).forEach(point => {
+            cutSpeedData.push({
+                x: point.elapsed,
+                y: point.speed
+            });
+        });
+
+        cutSpeedData.push({
+            x: tracks[cut.index].elapsed,
+            y: null
+        });
+    });
+
+    if (typeof Chart !== "undefined") {
+
+        // Vertical cursor follows the selected playback frame.
+        const playbackCursor = {
+            id: "playbackCursor",
+
+            afterDraw(chart) {
+                const x = chart.scales.x.getPixelForValue(
+                    tracks[frame].elapsed
+                );
+
+                const ctx = chart.ctx;
+
+                ctx.save();
+                ctx.strokeStyle = "#B0B0B0";
+                ctx.setLineDash([4, 4]);
+
+                ctx.beginPath();
+                ctx.moveTo(x, chart.chartArea.top);
+                ctx.lineTo(x, chart.chartArea.bottom);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        };
+
+        speedChart = new Chart(
+            document.getElementById("speedChart"), {
+
+            type: "line",
+
+            plugins: [playbackCursor],
+
+            data: {
+                datasets: [
+                    {
+                        label: "Speed",
+
+                        data: tracks.map(p => ({
+                            x: p.elapsed,
+                            y: p.speed
+                        })),
+
+                        borderColor: "#3B7DDD",
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0,
+                        order: 1
+                    },
+                    {
+                        label: "Sharp Cuts",
+                        data: cutSpeedData,
+                        borderColor: "#E63946",
+                        borderWidth: 3,
+                        pointRadius: 0,
+                        spanGaps: false,
+                        tension: 0,
+                        order: 0
+                    }
+                ]
+            },
+
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+
+                plugins: {
+                    legend: {
+                        labels: { color: "#E8E9EB" }
+                    }
+                },
+
+                scales: {
+                    x: {
+                        type: "linear",
+
+                        title: {
+                            display: true,
+                            text: "Time (seconds)",
+                            color: "#8A8D94"
+                        },
+
+                        ticks: { color: "#8A8D94" },
+                        grid: { color: "#2A2C31" }
+                    },
+
+                    y: {
+                        beginAtZero: true,
+
+                        title: {
+                            display: true,
+                            text: "Speed (yd/s)",
+                            color: "#8A8D94"
+                        },
+
+                        ticks: { color: "#8A8D94" },
+                        grid: { color: "#2A2C31" }
+                    }
+                }
+            }
+        });
+
+    } else {
+        document.getElementById("chart-error").hidden = false;
+    }
+
+    // Initially show the complete play.
+    updateZoom();
+    renderFrame(tracks.length - 1);
+</script>
+
+{% endif %}
+{% endblock %}
