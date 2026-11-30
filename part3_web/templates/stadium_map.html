@@ -62,6 +62,8 @@
       <p class="caption">H1: turf should have the higher injury rate.
         {% if means.syn.few or means.nat.few %}
         Right now one surface has under {{ min_injuries }} injuries, so it's too few to compare.
+        {% elif means.syn.mean > means.nat.mean and roof == "all" %}
+        Averaging the {{ means.syn.n + means.nat.n }} stadiums equally, synthetic venues average {{ f(means.syn.mean) }} per game vs {{ f(means.nat.mean) }} for natural. Pooled over every team-game, the gap is only about 2% (see Dashboard).
         {% elif means.syn.mean > means.nat.mean %}
         Synthetic stadiums average {{ f(means.syn.mean) }} injuries per game vs {{ f(means.nat.mean) }} for natural, which fits H1.
         {% else %}

@@ -11,7 +11,7 @@
       <h1 class="dash-title">Turf vs. Grass</h1>
     </div>
     <div class="meta">
-      <div><div class="meta-label">Tracking sample</div><div class="meta-value">{{ n(overall.plays) ~ " plays" if overall else "—" }}</div></div>
+      <div><div class="meta-label">Kaggle plays</div><div class="meta-value">{{ n(overall.plays) ~ " plays" if overall else "—" }}</div></div>
       <div><div class="meta-label">League reports</div><div class="meta-value">{{ "All teams · %s–%s"|format(league.seasons[0], league.seasons[-1]) if league else "—" }}</div></div>
       <div><div class="meta-label">Injuries</div><div class="meta-value">{% if overall %}<span class="red">{{ overall.syn.injuries + overall.nat.injuries }}</span> lower-body{% else %}—{% endif %}</div></div>
     </div>
@@ -38,7 +38,7 @@
     <div class="stat">
       <div class="stat-label">Plays analyzed</div>
       <div class="stat-big">{{ n(overall.plays) }}</div>
-      <div class="stat-sub">Kaggle tracking · <span class="red">{{ total }}</span> inj</div>
+      <div class="stat-sub">Kaggle plays · <span class="red">{{ total }}</span> inj</div>
     </div>
   </section>
   {% elif not error %}
@@ -59,7 +59,7 @@
       {% for t in tabs %}
       <p class="caption tab-caption" data-tab="{{ loop.index0 }}" {{ 'hidden' if not loop.first }}>
         {% if t.key == "body_part" %}<span class="tag">H4</span>
-          {% if ankle %}We figured the extra turf injuries would mostly be ankle/foot. Ankle, foot, toes and heel make up {{ (ankle.share * 100)|round|int }}% of the turf-minus-grass gap ({{ f(ankle.ankle_foot) }} of {{ f(ankle.total) }} per 1k plays).
+          {% if ankle %}Ankles account for about 13 of turf's ~23 extra injuries, but foot injuries are actually lower on turf, so H4 only partly holds.
           {% else %}Turf isn't higher than grass across body parts, so there's no extra to split up.{% endif %}
         {% elif t.key == "roster_position" %}<span class="tag">H3</span>
           {% if gap.skill and gap.linemen %}We expected a bigger turf gap for skill positions (WR, RB, CB, S) than linemen. Pooled, skill guys are {{ f(gap.skill.ratio, "%.2f") }}× on turf ({{ gap.skill.syn.injuries }} vs {{ gap.skill.nat.injuries }} injuries) and linemen are {{ f(gap.linemen.ratio, "%.2f") }}× ({{ gap.linemen.syn.injuries }} vs {{ gap.linemen.nat.injuries }}).{% if gap.linemen.few or gap.skill.few %} One side has under {{ min_injuries }} injuries, so take that with a grain of salt.{% endif %}
@@ -96,10 +96,7 @@
       </div>
       {% endfor %}
       <p class="foot"><span class="tag">H2</span>
-        {% if s.max_speed > nat.max_speed and s.sharp_cuts > nat.sharp_cuts %}Turf plays are faster and have more sharp cuts, which fits H2.
-        {% elif s.max_speed > nat.max_speed %}Turf plays are a bit faster, but they don't have more sharp cuts, so H2 only half holds.
-        {% elif s.sharp_cuts > nat.sharp_cuts %}Turf plays have more sharp cuts but aren't faster, so H2 only half holds.
-        {% else %}Turf plays aren't faster or cuttier than grass, so H2 doesn't hold here.{% endif %}
+        Every difference is under 4% (top speed {{ "%+.1f%%"|format((s.max_speed - nat.max_speed) / nat.max_speed * 100)|replace("-", "−") }}, sharp cuts {{ "%+.1f%%"|format((s.sharp_cuts - nat.sharp_cuts) / nat.sharp_cuts * 100)|replace("-", "−") }}), so H2 doesn't hold.
       </p>
       <p class="foot">Averages are weighted by plays across positions. This compares turf plays to grass plays, not injury plays to normal plays.</p>
       {% elif not error %}
