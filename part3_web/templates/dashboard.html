@@ -59,7 +59,7 @@
       {% for t in tabs %}
       <p class="caption tab-caption" data-tab="{{ loop.index0 }}" {{ 'hidden' if not loop.first }}>
         {% if t.key == "body_part" %}<span class="tag">H4</span>
-          {% if ankle %}We figured the extra turf injuries would mostly be ankle/foot. Ankle, foot, toes and heel make up {{ (ankle.share * 100)|round|int }}% of the turf-minus-grass gap ({{ f(ankle.ankle_foot) }} of {{ f(ankle.total) }} per 1k plays).
+          {% if ankle %}Ankles account for about 13 of turf's ~23 extra injuries, but foot injuries are actually lower on turf, so H4 only partly holds.
           {% else %}Turf isn't higher than grass across body parts, so there's no extra to split up.{% endif %}
         {% elif t.key == "roster_position" %}<span class="tag">H3</span>
           {% if gap.skill and gap.linemen %}We expected a bigger turf gap for skill positions (WR, RB, CB, S) than linemen. Pooled, skill guys are {{ f(gap.skill.ratio, "%.2f") }}× on turf ({{ gap.skill.syn.injuries }} vs {{ gap.skill.nat.injuries }} injuries) and linemen are {{ f(gap.linemen.ratio, "%.2f") }}× ({{ gap.linemen.syn.injuries }} vs {{ gap.linemen.nat.injuries }}).{% if gap.linemen.few or gap.skill.few %} One side has under {{ min_injuries }} injuries, so take that with a grain of salt.{% endif %}
