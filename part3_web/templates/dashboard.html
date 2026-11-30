@@ -11,7 +11,7 @@
       <h1 class="dash-title">Turf vs. Grass</h1>
     </div>
     <div class="meta">
-      <div><div class="meta-label">Tracking sample</div><div class="meta-value">{{ n(overall.plays) ~ " plays" if overall else "—" }}</div></div>
+      <div><div class="meta-label">Kaggle plays</div><div class="meta-value">{{ n(overall.plays) ~ " plays" if overall else "—" }}</div></div>
       <div><div class="meta-label">League reports</div><div class="meta-value">{{ "All teams · %s–%s"|format(league.seasons[0], league.seasons[-1]) if league else "—" }}</div></div>
       <div><div class="meta-label">Injuries</div><div class="meta-value">{% if overall %}<span class="red">{{ overall.syn.injuries + overall.nat.injuries }}</span> lower-body{% else %}—{% endif %}</div></div>
     </div>
@@ -38,7 +38,7 @@
     <div class="stat">
       <div class="stat-label">Plays analyzed</div>
       <div class="stat-big">{{ n(overall.plays) }}</div>
-      <div class="stat-sub">Kaggle tracking · <span class="red">{{ total }}</span> inj</div>
+      <div class="stat-sub">Kaggle plays · <span class="red">{{ total }}</span> inj</div>
     </div>
   </section>
   {% elif not error %}
