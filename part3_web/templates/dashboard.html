@@ -171,6 +171,12 @@ if (ci) {
 const groupCanvas = document.getElementById("groupChart");
 let currentTab = 0, groupChart = null;
 const cur = () => TABS[currentTab].groups;
+// The Position tab has 10 groups, so it gets short labels and a tighter layout
+const POSITION_ABBR = {
+  "Cornerback": "CB", "Defensive Lineman": "DL", "Kicker": "K", "Linebacker": "LB", "Offensive Lineman": "OL",
+  "Quarterback": "QB", "Running Back": "RB", "Safety": "S", "Tight End": "TE", "Wide Receiver": "WR",
+};
+const isPosition = () => TABS[currentTab].key === "roster_position";
 
 // Shade low-N groups, print each bar's value on top and the N under each group
 const barExtras = {
@@ -187,15 +193,30 @@ const barExtras = {
     const { ctx, chartArea: area, scales: { x } } = chart;
     ctx.save();
     ctx.textAlign = "center";
-    ctx.font = `11px ${MONO}`;
+    ctx.font = `${isPosition() ? 9 : 11}px ${MONO}`;
     chart.data.datasets.forEach((ds, d) => chart.getDatasetMeta(d).data.forEach((bar, i) => {
       if (ds.data[i] === null) return;
+      let y = bar.y - 6;
+      // Position tab: when the two bars in a group are nearly level, lift the grass label a line
+      // so it doesn't run into the turf label next to it
+      if (isPosition() && d === 1) {
+        const synBar = chart.getDatasetMeta(0).data[i];
+        if (Math.abs(synBar.y - bar.y) < 12) y = Math.min(synBar.y, bar.y) - 17;
+      }
       ctx.fillStyle = d === 0 ? c("--synthetic-light") : c("--muted");
-      ctx.fillText(ds.data[i].toFixed(2), bar.x, bar.y - 6);
+      ctx.fillText(ds.data[i].toFixed(2), bar.x, y);
     }));
+    ctx.font = `11px ${MONO}`;
     cur().forEach((g, i) => {
       ctx.fillStyle = g.few ? c("--muted") : c("--injury");
-      ctx.fillText(`N=${g.syn.injuries}/${g.nat.injuries}${g.few ? " · LOW N" : ""}`, x.getPixelForValue(i), area.bottom + 40);
+      const n = `N=${g.syn.injuries}/${g.nat.injuries}`;
+      if (isPosition()) {
+        // Two short lines so each label stays inside its own group
+        ctx.fillText(n, x.getPixelForValue(i), area.bottom + 40);
+        if (g.few) ctx.fillText("LOW N", x.getPixelForValue(i), area.bottom + 54);
+      } else {
+        ctx.fillText(`${n}${g.few ? " · LOW N" : ""}`, x.getPixelForValue(i), area.bottom + 40);
+      }
     });
     ctx.restore();
   },
@@ -213,10 +234,16 @@ function showTab(i) {
     borderWidth: { top: 2, right: 0, bottom: 0, left: 0 }, categoryPercentage: 0.7, barPercentage: 0.9,
   });
   const data = {
-    labels: groups.map(g => g.value.toUpperCase()),
+    labels: groups.map(g => (isPosition() && POSITION_ABBR[g.value]) || g.value.toUpperCase()),
     datasets: [bars("syn", "Synthetic", "--synthetic", "--synthetic-light"), bars("nat", "Natural", "--natural", "--natural")],
   };
-  if (groupChart) { groupChart.data = data; groupChart.update(); return; }
+  if (groupChart) {
+    groupChart.data = data;
+    groupChart.options.layout.padding.bottom = isPosition() ? 36 : 22;
+    groupChart.options.scales.x.ticks.maxRotation = isPosition() ? 0 : 50;
+    groupChart.update();
+    return;
+  }
   groupChart = new Chart(groupCanvas, {
     type: "bar", data, plugins: [barExtras],
     options: {
@@ -224,7 +251,7 @@ function showTab(i) {
       layout: { padding: { bottom: 22 } },
       interaction: { mode: "index", intersect: false },
       plugins: { legend: { display: false }, tooltip: { ...tooltipStyle, callbacks: {
-        title: items => { const g = cur()[items[0].dataIndex]; return `${items[0].label} · N = ${g.syn.injuries + g.nat.injuries}`; },
+        title: items => { const g = cur()[items[0].dataIndex]; return `${g.value.toUpperCase()} · N = ${g.syn.injuries + g.nat.injuries}`; },
         label: ctx => {
           const g = cur()[ctx.dataIndex][ctx.dataset.side];
           return `${ctx.dataset.side.toUpperCase()}  ${g.rate === null ? "—" : g.rate.toFixed(3)}  (${g.injuries} inj)`;
