@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Stadium Map{% endblock %}
+{% macro f(v, fmt="%.2f") %}{{ fmt|format(v) if v is not none else "—" }}{% endmacro %}
+
+{% block content %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  #map { height: 560px; background: var(--bg); }
+  .seg a.tab { display: inline-block; text-decoration: none; }
+  .map-legend { display: flex; gap: 14px; flex-wrap: wrap; font: 12px var(--mono); color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .side-sec + .side-sec { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
+  .side-sec h2 { font-size: 20px; letter-spacing: 0.08em; }
+  .means { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mean-val { font: 400 34px/1.2 var(--mono); }
+  .top5 { list-style: none; margin: 0; padding: 0; }
+  .top5 li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .top5 .rank { font: 12px var(--mono); color: var(--muted); }
+  .top5 .teams { color: var(--muted); font: 12px var(--mono); }
+  .leaflet-container { background: var(--bg); font-family: var(--body); }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 2px; }
+  .leaflet-popup-content { margin: 12px 14px; font-size: 13px; line-height: 1.5; }
+  .pop-title { font: 700 20px/1.1 var(--heading); text-transform: uppercase; letter-spacing: 0.04em; }
+  .pop-sub { color: var(--muted); margin-bottom: 8px; }
+  .pop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin: 8px 0; }
+  .pop-label { font: 600 11px var(--heading); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+  .pop-rate { font: 400 26px/1.2 var(--mono); color: var(--injury); }
+  .pop-warn { color: var(--muted); font-size: 12px; border-left: 3px solid var(--injury); padding-left: 8px; margin-top: 6px; }
+</style>
+
+{% if empty %}
+<div class="panel note note-warn">No stadiums in MySQL yet. Load them with <span class="mono">python part3_web/load_stadiums.py</span> and refresh.</div>
+{% elif not error %}
+{% set colors = ["#7A2A33", "#B5303C", "#E63946", "#FF9AA2"] %}
+<div class="dash">
+  <header class="dash-head">
+    <div>
+      <div class="crumb">Stadium map / {{ total }} venues</div>
+      <h1 class="dash-title">Injury rate by stadium</h1>
+    </div>
+    <span class="src"><i class="sq"></i>Src · league reports</span>
+  </header>
+
+  <section class="dash-row">
+    <div class="dash-cell">
+      <div class="cell-head">
+        <h2>Inj / game <span class="unit">· home surface type, all seasons</span></h2>
+        {% if cuts|length == 3 %}
+        <div class="map-legend">
+          <span><i class="dot" style="background:{{ colors[0] }}"></i>&lt; {{ f(cuts[0]) }}</span>
+          <span><i class="dot" style="background:{{ colors[1] }}"></i>{{ f(cuts[0]) }}–{{ f(cuts[1]) }}</span>
+          <span><i class="dot" style="background:{{ colors[2] }}"></i>{{ f(cuts[1]) }}–{{ f(cuts[2]) }}</span>
+          <span><i class="dot" style="background:{{ colors[3] }}"></i>≥ {{ f(cuts[2]) }}</span>
+        </div>
+        {% endif %}
+      </div>
+      <div id="map"></div>
+      {% if not venues %}
+      <div class="note note-warn">No stadiums match these filters. Try a different surface or roof.</div>
+      {% endif %}
+      {% if means and means.syn.mean is not none and means.nat.mean is not none %}
+      <p class="caption">H1: turf should have the higher injury rate.
+        {% if means.syn.few or means.nat.few %}
+        Right now one surface has under {{ min_injuries }} injuries, so it's too few to compare.
+        {% elif means.syn.mean > means.nat.mean %}
+        Synthetic stadiums average {{ f(means.syn.mean) }} injuries per game vs {{ f(means.nat.mean) }} for natural, which fits H1.
+        {% else %}
+        Synthetic stadiums average {{ f(means.syn.mean) }} injuries per game vs {{ f(means.nat.mean) }} for natural, so H1 doesn't show up in this view.
+        {% endif %}
+      </p>
+      {% endif %}
+    </div>
+
+    <div class="dash-cell">
+      <div class="side-sec">
+        <h2>Filter</h2>
+        <div class="meta-label">Surface</div>
+        <div class="seg" style="margin:6px 0 14px">
+          {% for key, label in surface_filters.items() %}
+          <a class="tab {{ 'active' if surface == key }}" href="{{ url_for('stadium_map.index', surface=key, roof=roof) }}">{{ label }}</a>
+          {% endfor %}
+        </div>
+        <div class="meta-label">Roof</div>
+        <div class="seg" style="margin:6px 0 10px">
+          {% for key, label in roof_filters.items() %}
+          <a class="tab {{ 'active' if roof == key }}" href="{{ url_for('stadium_map.index', surface=surface, roof=key) }}">{{ label }}</a>
+          {% endfor %}
+        </div>
+        <div class="delta">{{ venues|length }} / {{ total }} venues shown</div>
+        {% if missing %}
+        <div class="note">{{ missing }} venue{{ "s" if missing != 1 }} left off the map because the league reports have no games for that surface.</div>
+        {% endif %}
+      </div>
+
+      {% if means %}
+      <div class="side-sec">
+        <h2>Mean by surface</h2>
+        <div class="means">
+          {% for side, label in [("syn", "Synthetic"), ("nat", "Natural")] %}
+          <div>
+            <div class="stat-label"><i class="sq {{ side }}"></i>{{ label }}</div>
+            <div class="mean-val">{{ f(means[side].mean) }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="delta" style="margin-top:8px">N = {{ means.syn.n }} syn · {{ means.nat.n }} nat venues · inj per game</div>
+        {% for side, label in [("syn", "Synthetic"), ("nat", "Natural")] %}
+        {% if means[side].few %}
+        <div class="note note-warn">{{ label }}: only {{ means[side].injuries }} injuries here (under {{ min_injuries }}), too few to compare.</div>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="side-sec">
+        <h2>Top 5 · highest rate</h2>
+        {% if top5 %}
+        <ol class="top5">
+          {% for v in top5 %}
+          <li>
+            <span class="rank">{{ "%02d"|format(loop.index) }}</span>
+            <span><i class="sq {{ v.side }}"></i>{{ v.stadium }}<br><span class="teams">{{ v.teams|join(" / ") }}</span></span>
+            <span class="num red">{{ f(v.rate) }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <div class="empty">No stadiums to rank.</div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="notes">
+    <div class="notes-label">Notes</div>
+    <ol>
+      <li>Rates are <b>injuries per game</b> from the league reports, not per 1k plays like the dashboard.</li>
+      <li>This page uses nflverse league injury reports, since the Kaggle tracking data has no stadium names.</li>
+      <li>Each rate is a team's injuries ÷ games on its stadium's surface type, summed over all seasons, so it includes away games on that surface type.</li>
+      <li>Teams that share a stadium (MetLife, SoFi) are pooled into one dot. Dashed dots have under {{ min_injuries }} injuries, so compare them with care.</li>
+    </ol>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if not empty and not error %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const venues = {{ venues|tojson }};
+  const colors = ["#7A2A33", "#B5303C", "#E63946", "#FF9AA2"];
+  const minInjuries = {{ min_injuries }};
+  const roofLabels = {open: "Open", dome: "Dome", retractable: "Retractable"};
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+    ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+  const map = L.map("map", {scrollWheelZoom: false}).setView([39.5, -98.35], 4);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+    attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+    subdomains: "abcd", maxZoom: 19,
+  }).addTo(map);
+
+  function popup(v) {
+    const swatch = v.side === "syn" ? "var(--synthetic-light)" : "var(--natural)";
+    return `<div class="pop-title">${esc(v.stadium)}</div>
+      <div class="pop-sub">${esc(v.teams.join(" / "))} · ${esc(v.city)}</div>
+      <div class="pop-grid">
+        <div><div class="pop-label">Surface</div><span style="color:${swatch}">&#9632;</span> ${esc(v.surface)}</div>
+        <div><div class="pop-label">Roof</div>${esc(roofLabels[v.roof] || v.roof)}</div>
+      </div>
+      <div class="pop-label">Inj / game</div>
+      <div class="pop-rate">${v.rate.toFixed(2)}</div>
+      <div class="pop-sub">${v.injuries} injuries · ${v.games} games</div>
+      ${v.few ? `<div class="pop-warn">Under ${minInjuries} injuries here, too few to compare.</div>` : ""}`;
+  }
+
+  const points = [];
+  venues.forEach((v) => {
+    const color = colors[v.bin] || colors[0];
+    L.circleMarker([v.lat, v.lon], {
+      radius: 9, color: "#0B0B0C", weight: 1.5, fillColor: color, fillOpacity: 0.95,
+      dashArray: v.few ? "3 3" : null,
+    }).bindTooltip(esc(v.stadium)).bindPopup(popup(v)).addTo(map);
+    points.push([v.lat, v.lon]);
+  });
+  if (points.length) map.fitBounds(points, {padding: [30, 30], maxZoom: 6});
+</script>
+{% endif %}
+{% endblock %}

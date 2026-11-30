@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+
+{% macro team_surface_rows(period, season=none) %}
+  {% for surface, totals in period.surfaces.items() %}
+  {% if surface != 'Unknown' or totals.games or totals.injuries %}
+  <tr class="{{ 'dim' if period.insufficient or surface == 'Unknown' }}">
+    {% if season is not none %}<th scope="row">{{ season }}</th>{% endif %}
+    <td>{{ surface }}</td>
+    <td class="num">{{ totals.games }}</td>
+    <td class="num">{{ totals.injuries }}</td>
+    <td class="num">{{ '%.3f'|format(totals.rate) if totals.rate is not none else 'Unavailable' }}</td>
+    {% if season is not none %}<td>{{ 'Unknown surface' if surface == 'Unknown' else ('Do not compare' if period.insufficient else 'Counts meet minimum') }}</td>{% endif %}
+  </tr>
+  {% endif %}
+  {% endfor %}
+{% endmacro %}
+
+{% block content %}
+<style>
+  .search-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 20px 0 16px; }
+  .search-field { flex: 1 1 240px; min-width: 0; }
+  .search-field label { display: block; margin-bottom: 6px; }
+  .search-input { width: 100%; min-height: 44px; padding: 10px 12px; font: inherit;
+    background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+  .search-submit { min-height: 44px; padding: 10px 22px; font: 600 16px var(--heading);
+    text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer;
+    background: var(--synthetic); color: var(--text); border: 1px solid var(--synthetic-light); }
+  .search-page .tab { text-decoration: none; }
+  .search-page a:not(.tab) { color: #70A7F0; }
+  .search-page :focus-visible { outline: 2px solid var(--synthetic-light); outline-offset: 3px; }
+  .search-table { overflow-x: auto; }
+  .search-split { display: flex; min-width: 180px; height: 10px; margin-bottom: 6px; background: var(--bg); }
+  .search-split .synthetic { background: var(--synthetic-light); }
+  .search-split .natural { background: var(--natural); }
+  .search-split .unknown { background: var(--muted); }
+  .search-injury-links { margin: 6px 0 0; padding-left: 18px; }
+  .search-page .empty .mono { overflow-wrap: anywhere; }
+</style>
+
+<section class="panel search-page" aria-labelledby="search-heading">
+  <header class="panel-header">
+    <h1 id="search-heading" class="dash-title">Search</h1>
+    <span class="src">Players / Teams</span>
+  </header>
+
+  <form method="get" action="{{ url_for('search.index') }}" class="search-form" role="search">
+    <input type="hidden" name="type" value="{{ search_type }}">
+    <div class="search-field">
+      <label for="search-q" class="stat-label">Player ID or team</label>
+      <input id="search-q" class="search-input" type="search" name="q" value="{{ q }}"
+             placeholder="Player ID, team city, or team name" aria-describedby="search-hint">
+    </div>
+    <button type="submit" class="search-submit">Search</button>
+  </form>
+
+  <nav class="toolbar" aria-label="Search categories">
+    <div class="seg">
+      {% for key, label in search_types %}
+      <a href="{{ url_for('search.index', q=q, type=key, page=1) }}"
+         class="tab{{ ' active' if search_type == key }}"
+         {% if search_type == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </nav>
+
+  <p id="search-hint" class="caption">Search players by numeric ID, or teams by abbreviation, city, or name.</p>
+  {% if result_total is not none %}
+  <div id="search-summary" class="panel-header caption" role="status">
+    <span>{{ result_total }} matching {{ 'result' if result_total == 1 else 'results' }}</span>
+    <span class="mono" title="Includes MySQL connection and result fetching time.">Query time {{ '%.1f'|format(query_ms) }} ms</span>
+  </div>
+  {% endif %}
+  {% if search_error %}
+  <div class="note note-error" role="alert">
+    <p>{{ search_error }}</p>
+    <a href="{{ url_for('search.index', q=q, type=search_type, page=page) }}">Retry search</a>
+    &middot; <a href="{{ url_for('search.index') }}">Clear search</a>
+  </div>
+  {% elif not q %}
+  <div class="empty">
+    <h2>Find a player or team</h2>
+    <p>Enter a search above to get started.</p>
+  </div>
+  {% elif result_total == 0 %}
+  <div class="empty" role="status">
+    <h2>No matches</h2>
+    <p>{% if search_type == 'players' %}No matching players.{% elif search_type == 'teams' %}No matching teams.{% else %}No matching players or teams.{% endif %}</p>
+    <p>Search: <span class="mono">{{ q }}</span></p>
+    <p>Try a numeric player ID, or a team abbreviation, city, or name.</p>
+    <a href="{{ url_for('search.index') }}">Clear search</a>
+  </div>
+  {% else %}
+    {% if players is not none %}
+    <p class="caption" role="status">
+      {{ player_total }} matching {{ 'player' if player_total == 1 else 'players' }}
+      {% if players %}
+      &middot; Showing {{ (page - 1) * page_size + 1 }} to {{ [page * page_size, player_total]|min }}
+      {% endif %}
+    </p>
+    {% if players %}
+    <div class="search-table" role="region" aria-label="Player summaries" tabindex="0">
+    <table class="table">
+      <caption class="stat-label">Player summaries</caption>
+      <thead>
+        <tr>
+          <th scope="col">Player ID</th>
+          <th scope="col">Position</th>
+          <th scope="col" class="num">Games</th>
+          <th scope="col" class="num">Plays</th>
+          <th scope="col">Plays by surface</th>
+          <th scope="col" class="num">Injuries</th>
+          <th scope="col">Injury plays</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for player in players %}
+        <tr>
+          <td class="mono">{{ player.player_key }}</td>
+          <td>{{ player.positions or 'Unknown' }}</td>
+          <td class="num">{{ player.games }}</td>
+          <td class="num">{{ player.plays }}</td>
+          <td>
+            {% if player.plays %}
+            <div class="search-split" aria-hidden="true">
+              {% for surface in ['synthetic', 'natural', 'unknown'] %}
+              <span class="{{ surface }}" style="width: {{ (player[surface ~ '_plays'] / player.plays * 100)|round(2) }}%"></span>
+              {% endfor %}
+            </div>
+            {% else %}
+            <p class="muted">No plays available.</p>
+            {% endif %}
+            <div class="stat-sub">
+              Synthetic {{ player.synthetic_plays }} &middot; Natural {{ player.natural_plays }}
+              {% if player.unknown_plays %}&middot; Unknown {{ player.unknown_plays }}{% endif %}
+            </div>
+            <div class="stat-sub">
+              {% if player.injury_details_complete %}
+              Injury plays: Synthetic {{ player.injury_surfaces.Synthetic }} &middot; Natural {{ player.injury_surfaces.Natural }}
+              {% if player.injury_surfaces.Unknown %}&middot; Unknown {{ player.injury_surfaces.Unknown }}{% endif %}
+              {% else %}Injury surface counts unavailable.{% endif %}
+            </div>
+            {% if player.insufficient %}<span class="tag">{{ 'Too few to compare' if player.injury_details_complete else 'Incomplete injury details' }}</span>{% endif %}
+          </td>
+          <td class="num">{{ player.injuries|int }}</td>
+          <td>
+            {% if player.injury_plays %}
+            <details>
+              <summary>View {{ player.injury_plays|length }}{% if not player.injury_details_complete %} of {{ player.injuries|int }}{% endif %} {{ 'play' if player.injuries == 1 else 'plays' }}</summary>
+              <ul class="search-injury-links">
+                {% for key in player.injury_plays %}
+                <li>{% if viewer_available %}<a href="{{ url_for('play_viewer.index', key=key) }}" class="mono">{{ key }}</a>{% else %}<span class="mono">{{ key }}</span>{% endif %}</li>
+                {% endfor %}
+              </ul>
+            </details>
+            {% elif player.injuries %}
+            <span class="muted">Injury-play details unavailable.</span>
+            {% else %}
+            <span class="muted">No injury plays.</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="foot">Source: tracking sample. Games, plays, and injury totals reflect available player-plays across all surfaces, not full career totals.</p>
+    <p class="foot">H1 context: play counts show surface exposure when interpreting injury totals. Unknown surfaces are shown in gray.</p>
+    {% if players|selectattr('insufficient')|list %}
+    <p class="note note-warn">Synthetic and Natural each need at least {{ min_injuries }} injury plays and complete injury details for comparison. Do not compare injury risk for flagged players.</p>
+    {% endif %}
+    {% if not viewer_available and players|selectattr('injury_plays')|list %}
+    <p class="note note-warn">Play Viewer is currently unavailable. Injury play IDs are shown without links.</p>
+    {% endif %}
+    {% if total_pages > 1 %}
+    <nav class="toolbar" aria-label="Player result pages">
+      {% if page > 1 %}<a href="{{ url_for('search.index', q=q, type=search_type, page=page-1) }}">Previous</a>{% endif %}
+      <span class="mono">Page {{ page }} of {{ total_pages }}</span>
+      {% if page < total_pages %}<a href="{{ url_for('search.index', q=q, type=search_type, page=page+1) }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <p class="empty">No matching players. Try another numeric player ID.</p>
+    {% endif %}
+    {% elif search_type == 'players' %}
+    <p class="note" role="status">Player IDs contain digits 0&ndash;9. Try a numeric player ID.</p>
+    {% endif %}
+    {% if teams is not none %}
+    <section aria-labelledby="team-results-heading">
+      <h2 id="team-results-heading">Teams</h2>
+      <p class="caption" role="status">{{ teams|length }} matching {{ 'team' if teams|length == 1 else 'teams' }}</p>
+      {% if teams %}
+      {% for team in teams %}
+      <article class="panel" aria-labelledby="team-heading-{{ loop.index }}">
+        <h3 id="team-heading-{{ loop.index }}">{{ team.name }} <span class="mono">{{ team.team }}</span></h3>
+        <div class="search-table" role="region" aria-label="{{ team.name }} surface totals" tabindex="0">
+          <table class="table">
+            <caption class="stat-label">All available seasons</caption>
+            <thead><tr><th scope="col">Surface</th><th scope="col" class="num">Games</th><th scope="col" class="num">Injury reports</th><th scope="col" class="num">Injuries/game</th></tr></thead>
+            <tbody>{{ team_surface_rows(team.summary) }}</tbody>
+          </table>
+        </div>
+        {% if team.summary.insufficient %}
+        <p class="note note-warn">At least one surface has fewer than {{ min_injuries }} injury reports or no games. Do not compare these surface rates.</p>
+        {% endif %}
+        {% if team.seasons %}
+        <details>
+          <summary>View season totals</summary>
+          <div class="search-table" role="region" aria-label="{{ team.name }} season totals" tabindex="0">
+            <table class="table">
+              <caption class="stat-label">Season totals by surface</caption>
+              <thead><tr><th scope="col">Season</th><th scope="col">Surface</th><th scope="col" class="num">Games</th><th scope="col" class="num">Injury reports</th><th scope="col" class="num">Injuries/game</th><th scope="col">Comparison</th></tr></thead>
+              <tbody>{% for period in team.seasons %}{{ team_surface_rows(period, period.season) }}{% endfor %}</tbody>
+            </table>
+          </div>
+        </details>
+        {% else %}
+        <p class="empty">No season data available.</p>
+        {% endif %}
+        <p class="foot">Unavailable means no games on that surface.</p>
+      </article>
+      {% endfor %}
+      <p class="foot">H1 asks whether rates differ by surface. League rates use weekly injury-report listings per team-game. Unknown surfaces are listed separately.</p>
+      {% else %}
+      <p class="empty">No matching teams. Try an abbreviation, city, or team name.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

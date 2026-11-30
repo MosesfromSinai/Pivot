@@ -58,6 +58,16 @@ CREATE TABLE IF NOT EXISTS timing_results (
     run_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS stadiums (
+    team    VARCHAR(8) PRIMARY KEY,
+    stadium VARCHAR(64),
+    city    VARCHAR(64),
+    lat     DOUBLE,
+    lon     DOUBLE,
+    surface VARCHAR(16),
+    roof    VARCHAR(16)
+);
+
 -- Tracking records used by the Part 3 Play Viewer.
 CREATE TABLE IF NOT EXISTS play_tracks (
     play_key VARCHAR(32) NOT NULL,
